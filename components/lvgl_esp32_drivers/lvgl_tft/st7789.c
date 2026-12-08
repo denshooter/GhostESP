@@ -122,7 +122,12 @@ void st7789_init(void)
     use_clean_st7789_init = true;
 #elif defined(CONFIG_BUILD_CONFIG_TEMPLATE)
     nm_cyd_c5_panel = strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "NM-CYD-C5") == 0;
-    use_clean_st7789_init = nm_cyd_c5_panel;
+    /* Waveshare ESP32-C5-LCD-1.47 Arduino demo constructs Arduino_ST7789 with
+     * IPS=true (INVON). Use the clean init sequence that issues INVON; do not
+     * apply the NM-CYD-C5 INVOFF override below. */
+    const bool waveshare_c5_147_panel =
+        strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0;
+    use_clean_st7789_init = nm_cyd_c5_panel || waveshare_c5_147_panel;
 #endif
 
     const lcd_init_cmd_t *st7789_init_cmds = use_clean_st7789_init
@@ -171,6 +176,31 @@ void st7789_init(void)
     }
 
     st7789_set_orientation(CONFIG_LV_DISPLAY_ORIENTATION);
+
+#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
+    /* Waveshare ESP32-C5-LCD-1.47: the 172px-wide active window sits inside the
+     * ST7789's 240px column RAM (x-offset 34). The ~34px column gaps -- and any
+     * glass columns just outside the active window -- are never touched by the
+     * LVGL flush, so on power-up they display uninitialised RAM, seen as a
+     * frizzy strip at the right edge. Clear the full 240x320 controller RAM to
+     * black once so those columns stay black regardless of the MX/MY mirror
+     * direction. Content is all-zero, so reusing one row buffer across the
+     * (possibly async) SPI transfers is safe. */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        uint8_t caset_full[4] = {0x00, 0x00, (uint8_t)((239 >> 8) & 0xFF), (uint8_t)(239 & 0xFF)};
+        uint8_t raset_full[4] = {0x00, 0x00, (uint8_t)((319 >> 8) & 0xFF), (uint8_t)(319 & 0xFF)};
+        st7789_send_cmd(ST7789_CASET);
+        st7789_send_data(caset_full, 4);
+        st7789_send_cmd(ST7789_RASET);
+        st7789_send_data(raset_full, 4);
+        st7789_send_cmd(ST7789_RAMWR);
+        static const uint8_t black_row[240 * 2] = {0}; /* one 240px RGB565 row */
+        for (int row = 0; row < 320; row++) {
+            st7789_send_color((void *)black_row, sizeof(black_row));
+        }
+    }
+#endif
+
     if (nm_cyd_c5_panel) {
         st7789_send_cmd(ST7789_INVOFF);
         st7789_send_cmd(ST7789_DISPON);
@@ -195,10 +225,22 @@ void st7789_flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * colo
     uint16_t offsety2 = area->y2;
 
 #if (CONFIG_LV_TFT_DISPLAY_OFFSETS)
-    offsetx1 += CONFIG_LV_TFT_DISPLAY_X_OFFSET;
-    offsetx2 += CONFIG_LV_TFT_DISPLAY_X_OFFSET;
-    offsety1 += CONFIG_LV_TFT_DISPLAY_Y_OFFSET;
-    offsety2 += CONFIG_LV_TFT_DISPLAY_Y_OFFSET;
+    uint16_t x_off = CONFIG_LV_TFT_DISPLAY_X_OFFSET;
+    uint16_t y_off = CONFIG_LV_TFT_DISPLAY_Y_OFFSET;
+#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
+    /* Waveshare C5 1.47: the 172px glass maps to ST7789 controller columns
+     * 68..239 -- the full 68px dead gap sits on one side, not centred 34/34 as
+     * the generic profile assumes. With x-offset 34 the image lands at 34..205,
+     * leaving ~34px unwritten (black) at the right edge and cropping the left.
+     * x-offset 68 lands it at 68..239 so it fills the glass to the right edge. */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        x_off = 68;
+    }
+#endif
+    offsetx1 += x_off;
+    offsetx2 += x_off;
+    offsety1 += y_off;
+    offsety2 += y_off;
 
 #elif (LV_HOR_RES_MAX == 240) && (LV_VER_RES_MAX == 240)
     #if (CONFIG_LV_DISPLAY_ORIENTATION_PORTRAIT)

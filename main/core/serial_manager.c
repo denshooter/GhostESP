@@ -1147,8 +1147,17 @@ void serial_manager_init() {
       .rx_buffer_size = BUF_SIZE,
       .tx_buffer_size = BUF_SIZE,
   };
-  usb_serial_jtag_driver_install(&usb_serial_jtag_config);
-  ESP_LOGI("SerialManager", "USB-JTAG installed: RX=%d TX=%d bytes", BUF_SIZE, BUF_SIZE);
+  /* When CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is set, ESP-IDF already installed
+   * the driver for the console VFS. Re-install returns ESP_ERR_INVALID_STATE;
+   * that is fine — read/write still go through the existing driver. */
+  esp_err_t usj_ret = usb_serial_jtag_driver_install(&usb_serial_jtag_config);
+  if (usj_ret == ESP_OK) {
+    ESP_LOGI("SerialManager", "USB-JTAG installed: RX=%d TX=%d bytes", BUF_SIZE, BUF_SIZE);
+  } else if (usj_ret == ESP_ERR_INVALID_STATE) {
+    ESP_LOGI("SerialManager", "USB-JTAG already owned by console VFS; reusing driver");
+  } else {
+    ESP_LOGW("SerialManager", "USB-JTAG install failed: %s", esp_err_to_name(usj_ret));
+  }
 #endif
 
   commandQueue = xQueueCreate(6, sizeof(SerialCommand));
