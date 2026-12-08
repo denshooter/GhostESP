@@ -977,6 +977,14 @@ esp_err_t ap_manager_init(void) {
     strncpy((char *)wifi_config.ap.password, password, sizeof(wifi_config.ap.password) - 1);
     wifi_config.ap.password[sizeof(wifi_config.ap.password) - 1] = '\0';
 
+#if defined(CONFIG_BUILD_CONFIG_TEMPLATE)
+    /* WPA2/WPA3 transition mode on the C5 SoftAP fails the handshake on
+     * Windows and some phones. This board has no other way in. */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        wifi_config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    }
+#endif
+
     ret = esp_wifi_set_config(WIFI_IF_AP, &wifi_config);
     if (ret != ESP_OK) {
         glog("esp_wifi_set_config failed: %s\n", esp_err_to_name(ret));
@@ -1006,6 +1014,18 @@ esp_err_t ap_manager_init(void) {
         glog("esp_wifi_start failed: %s\n", esp_err_to_name(ret));
         return ret;
     }
+
+#if defined(CONFIG_IDF_TARGET_ESP32C5) && defined(CONFIG_BUILD_CONFIG_TEMPLATE)
+    /* Channel 6 is 2.4 GHz, but C5 defaults to band AUTO and can beacon on
+     * 5 GHz instead. Lock this board to 2.4 GHz after start (the API
+     * rejects the call before esp_wifi_start). */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        esp_err_t band_ret = esp_wifi_set_band_mode(WIFI_BAND_MODE_2G_ONLY);
+        if (band_ret != ESP_OK) {
+            glog("Waveshare AP: 2.4 GHz lock failed: %s\n", esp_err_to_name(band_ret));
+        }
+    }
+#endif
 
     glog("Wi-Fi Access Point started with SSID: %s\n", ssid);
 

@@ -75,7 +75,11 @@ void handle_apcred(int argc, char **argv) {
         .ap = {
             .ssid_len = strlen(new_ssid),
             .max_connection = 4,
-#if defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
+#if defined(CONFIG_IDF_TARGET_ESP32C5) && defined(CONFIG_BUILD_CONFIG_TEMPLATE)
+            .authmode = (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0)
+                            ? WIFI_AUTH_WPA2_PSK
+                            : WIFI_AUTH_WPA2_WPA3_PSK
+#elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(CONFIG_IDF_TARGET_ESP32C6)
             .authmode = WIFI_AUTH_WPA2_WPA3_PSK
 #else
             .authmode = WIFI_AUTH_WPA2_PSK

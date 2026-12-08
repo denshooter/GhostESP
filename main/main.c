@@ -947,6 +947,13 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Initializing Settings");
     MEASURE_INIT_RAM("Settings init", settings_init(&G_Settings));
+#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
+    /* Waveshare C5 1.47 has no touch and no buttons. The 30s backlight
+     * timeout turns the panel off, and nothing on the board can wake it. */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        G_Settings.display_timeout_ms = UINT32_MAX;
+    }
+#endif
 #ifdef CONFIG_HAS_BADBLE
     MEASURE_INIT_RAM("BadBLE Manager", badble_manager_init());
 #endif
