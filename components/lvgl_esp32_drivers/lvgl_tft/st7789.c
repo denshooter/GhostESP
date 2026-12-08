@@ -224,19 +224,21 @@ void st7789_flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * colo
     uint16_t offsety1 = area->y1;
     uint16_t offsety2 = area->y2;
 
+#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
+    /* Waveshare ESP32-C5-LCD-1.47: glass is 172 columns inside 240 of ST7789
+     * RAM. The BSP calls esp_lcd_panel_set_gap(34, 0), visible window
+     * 34..205. LV_TFT_DISPLAY_OFFSETS has no Kconfig prompt, so the
+     * sdkconfig line is dropped on regenerate and the old hardcoded 68
+     * never reached the glass. 68 plus MADCTL MX leaves the black band
+     * on the physical right. Always apply 34 here. */
+    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
+        offsetx1 += 34;
+        offsetx2 += 34;
+    } else {
+#endif
 #if (CONFIG_LV_TFT_DISPLAY_OFFSETS)
     uint16_t x_off = CONFIG_LV_TFT_DISPLAY_X_OFFSET;
     uint16_t y_off = CONFIG_LV_TFT_DISPLAY_Y_OFFSET;
-#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
-    /* Waveshare C5 1.47: the 172px glass maps to ST7789 controller columns
-     * 68..239 -- the full 68px dead gap sits on one side, not centred 34/34 as
-     * the generic profile assumes. With x-offset 34 the image lands at 34..205,
-     * leaving ~34px unwritten (black) at the right edge and cropping the left.
-     * x-offset 68 lands it at 68..239 so it fills the glass to the right edge. */
-    if (strcmp(CONFIG_BUILD_CONFIG_TEMPLATE, "Waveshare C5 1.47") == 0) {
-        x_off = 68;
-    }
-#endif
     offsetx1 += x_off;
     offsetx2 += x_off;
     offsety1 += y_off;
@@ -276,6 +278,9 @@ void st7789_flush(lv_disp_drv_t * drv, const lv_area_t * area, lv_color_t * colo
         offsetx1 += 35;
         offsetx2 += 35;
     #endif
+#endif
+#ifdef CONFIG_BUILD_CONFIG_TEMPLATE
+    }
 #endif
     /*Column addresses*/
     st7789_send_cmd(ST7789_CASET);
